@@ -11,8 +11,10 @@ import {
 } from '../config/loader.js';
 import { collectSessions, getProviderStatuses } from '../core/collector.js';
 import {
+  buildSessionFileName,
   buildTranscriptChunks,
   formatAllSessionsMarkdown,
+  formatSessionMarkdown,
   parseChunkIndex,
 } from '../core/formatter.js';
 import { resolveOutputFilePath, runDailySync } from '../core/pipeline.js';
@@ -24,6 +26,7 @@ import { ensureDirForFile, expandHome } from '../utils/fs.js';
 interface CommonOptions {
   config?: string;
   includeSubagents?: boolean;
+  maxMessageChars?: string;
   sources?: string;
   project?: string;
   date?: string;
@@ -50,6 +53,19 @@ interface ExtractOptions extends CommonOptions {
   maxChunkChars?: string;
   chunk?: string;
   chunksDir?: string;
+  sessionsDir?: string;
+}
+
+function parseOptionalNonNegativeInt(
+  raw: string | undefined,
+  flagName: string,
+): number | undefined {
+  if (raw === undefined) return undefined;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 0) {
+    throw new Error(`Invalid ${flagName} value "${raw}". Expected an integer >= 0 (0 = unlimited).`);
+  }
+  return n;
 }
 
 function parseCsvOption(raw?: string): string[] | undefined {
@@ -123,6 +139,7 @@ program
   .option('-o, --output <path>', 'Output markdown file path or directory')
   .option('--save-raw', 'Also save the cleaned raw transcript markdown')
   .option('--include-subagents', 'Include subagent/sidechain sessions')
+  .option('--max-message-chars <n>', 'Max chars per single message (0 = lossless unlimited)')
   .option('--stdout', 'Print generated digest to stdout')
   .option('--dry-run', 'Collect & format without calling LLM or writing files')
   .action(async (opts: RunOptions) => {
@@ -143,6 +160,10 @@ program
       outputDir,
       saveRaw: opts.saveRaw,
       includeSubagents: opts.includeSubagents,
+      maxMessageChars: parseOptionalNonNegativeInt(
+        opts.maxMessageChars,
+        '--max-message-chars',
+      ),
     });
 
     if (pluginWarnings.length > 0) {
@@ -205,9 +226,11 @@ program
   .option('-p, --project <list>', 'Comma-separated project names or path fragments')
   .option('-c, --config <path>', 'Path to config JSON file')
   .option('--include-subagents', 'Include subagent/sidechain sessions')
+  .option('--max-message-chars <n>', 'Max chars per single message (0 = lossless unlimited)')
   .option('--max-chunk-chars <n>', 'Target max chars per chunk when splitting', '35000')
   .option('--chunk <spec>', 'Extract a single 1-based chunk (e.g. "1" or "1/4")')
   .option('--chunks-dir <dir>', 'Write all chunks + manifest.json into a directory')
+  .option('--sessions-dir <dir>', 'Write one lossless markdown file per session + manifest.json into a directory')
   .option('--stdout', 'Write transcript to stdout')
   .option('-o, --output <path>', 'Write transcript to specific file')
   .option('--json', 'Output structured JSON instead of Markdown')
@@ -216,6 +239,10 @@ program
     const { config, registry, pluginWarnings } = await initRuntime({
       configPath: opts.config,
       includeSubagents: opts.includeSubagents,
+      maxMessageChars: parseOptionalNonNegativeInt(
+        opts.maxMessageChars,
+        '--max-message-chars',
+      ),
     });
     printWarnings(pluginWarnings.map((message) => ({ message })));
 
@@ -230,6 +257,92 @@ program
       includeSubagents: opts.includeSubagents,
     });
     printWarnings(result.warnings);
+
+    if (opts.sessionsDir?.trim()) {
+      const targetDir = path.resolve(expandHome(opts.sessionsDir.trim()));
+      const manifestPath = path.join(targetDir, 'manifest.json');
+      if (fs.existsSync(manifestPath)) {
+        for (const entry of fs.readdirSync(targetDir)) {
+          if (entry.endsWith('.md') || entry === 'manifest.json') {
+            fs.rmSync(path.join(targetDir, entry), { force: true });
+          }
+        }
+      }
+      fs.mkdirSync(targetDir, { recursive: true });
+
+      const sessionEntries: Array<{
+        index: number;
+        id: string;
+        source: string;
+        sourceDisplayName: string;
+        project?: string;
+        cwd?: string;
+        title?: string;
+        startedAt?: number;
+        updatedAt: number;
+        userMessages: number;
+        assistantMessages: number;
+        chars: number;
+        file: string;
+        filePath: string;
+      }> = [];
+
+      for (let i = 0; i < result.sessions.length; i++) {
+        const s = result.sessions[i];
+        const fileName = buildSessionFileName(i, result.sessions.length, s);
+        const filePath = path.join(targetDir, fileName);
+        const content = `${formatSessionMarkdown(s)}\n`;
+        fs.writeFileSync(filePath, content, 'utf8');
+        const chars = s.messages.reduce((sum, m) => sum + m.text.length, 0);
+        sessionEntries.push({
+          index: i + 1,
+          id: s.id,
+          source: s.source,
+          sourceDisplayName: s.sourceDisplayName,
+          project: s.project,
+          cwd: s.cwd,
+          title: s.title,
+          startedAt: s.startedAt,
+          updatedAt: s.updatedAt,
+          userMessages: s.messages.filter((m) => m.role === 'user').length,
+          assistantMessages: s.messages.filter((m) => m.role === 'assistant').length,
+          chars,
+          file: fileName,
+          filePath,
+        });
+      }
+
+      const manifest = {
+        range: result.range,
+        totalSessions: result.sessions.length,
+        totalChars: result.stats.totalChars,
+        maxMessageChars: config.extract.maxMessageChars,
+        stats: result.stats,
+        sessions: sessionEntries,
+      };
+      fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+
+      if (opts.json) {
+        process.stdout.write(`${JSON.stringify(manifest, null, 2)}\n`);
+        return;
+      }
+
+      console.log(
+        `Extracted ${result.sessions.length} session(s) (${result.stats.totalChars} chars, maxMessageChars=${config.extract.maxMessageChars})`,
+      );
+      console.log(`Manifest: ${manifestPath}`);
+      if (sessionEntries.length > 0) {
+        console.log('\nSession files:');
+        for (const entry of sessionEntries) {
+          const proj = entry.project ?? '(no project)';
+          const title = (entry.title ?? entry.id).replace(/\s+/g, ' ').slice(0, 60);
+          console.log(
+            `  ${String(entry.index).padStart(2, '0')}. ${entry.filePath} (${entry.chars} chars | ${entry.source} | ${proj} | ${title})`,
+          );
+        }
+      }
+      return;
+    }
 
     if (opts.chunksDir?.trim()) {
       const targetDir = path.resolve(expandHome(opts.chunksDir.trim()));
@@ -326,12 +439,17 @@ program
   .option('-p, --project <list>', 'Comma-separated project names or path fragments')
   .option('-c, --config <path>', 'Path to config JSON file')
   .option('--include-subagents', 'Include subagent/sidechain sessions')
+  .option('--max-message-chars <n>', 'Max chars per single message (0 = lossless unlimited)')
   .option('--json', 'Output scan summary as JSON')
   .action(async (opts: CommonOptions & { json?: boolean }) => {
     const range = buildDateRange({ date: opts.date, from: opts.from, to: opts.to });
     const { config, registry, pluginWarnings } = await initRuntime({
       configPath: opts.config,
       includeSubagents: opts.includeSubagents,
+      maxMessageChars: parseOptionalNonNegativeInt(
+        opts.maxMessageChars,
+        '--max-message-chars',
+      ),
     });
     printWarnings(pluginWarnings.map((message) => ({ message })));
 

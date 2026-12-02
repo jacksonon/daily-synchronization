@@ -28,7 +28,7 @@ export function getDefaultConfig(): AppConfig {
       saveRaw: false,
     },
     extract: {
-      maxMessageChars: 3000,
+      maxMessageChars: 0,
       maxContextChars: 120_000,
       minUserMessages: 1,
       includeSubagents: false,

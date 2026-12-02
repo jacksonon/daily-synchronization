@@ -98,13 +98,17 @@ daily-sync scan
 daily-sync scan --date yesterday --project my-app
 daily-sync scan --from 2026-12-01 --to 2026-12-02
 
-# 2. 仅提取去噪后的纯对话上下文（供 Skill 或外部流水线使用，支持按项目/分片读取防截断）
+# 2. 按独立会话导出无损文件列表（默认 maxMessageChars=0 全量不截断，推荐配合 Skill 逐个阅读）
+daily-sync extract --date today --sessions-dir /tmp/daily-sync-today
+daily-sync extract --date 2026-12-01 --sessions-dir /tmp/daily-sync-2026-12-01 --json
+
+# 3. 或者提取合并/分片后的纯对话文本
 daily-sync extract --date today --stdout
 daily-sync extract --date 2026-12-01 --project my-app --chunk 1 --stdout
-daily-sync extract --date 2026-12-01 --chunks-dir /tmp/daily-sync-2026-12-01 --max-chunk-chars 35000
+daily-sync extract --date 2026-12-01 --chunks-dir /tmp/daily-sync-chunks --max-chunk-chars 35000
 daily-sync extract --date 2026-12-01 --sources opencode,codex --json
 
-# 3. 完整运行认知萃取并保存简报到 ~/Documents/AI-Daily-Sync/
+# 4. 完整运行认知萃取并保存简报到 ~/Documents/AI-Daily-Sync/
 daily-sync run --date today
 daily-sync run --date today --project my-app --model gpt-5 --reasoning high --api-mode responses
 daily-sync run --date today --base-url https://your-endpoint/v1 --api-key sk-xxx --stdout

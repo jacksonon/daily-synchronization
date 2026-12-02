@@ -24,6 +24,7 @@ export interface ConfigOverrides {
   outputDir?: string;
   saveRaw?: boolean;
   includeSubagents?: boolean;
+  maxMessageChars?: number;
 }
 
 const VALID_API_MODES = new Set<ApiMode>(['chat', 'responses']);
@@ -283,6 +284,9 @@ export function loadConfig(
   if (overrides.saveRaw !== undefined) config.output.saveRaw = overrides.saveRaw;
   if (overrides.includeSubagents !== undefined) {
     config.extract.includeSubagents = overrides.includeSubagents;
+  }
+  if (overrides.maxMessageChars !== undefined) {
+    config.extract.maxMessageChars = overrides.maxMessageChars;
   }
 
   return config;

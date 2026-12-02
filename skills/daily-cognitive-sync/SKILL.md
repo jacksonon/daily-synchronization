@@ -6,7 +6,7 @@ description: 每日跨 Agent CLI（OpenCode / Claude Code / Codex CLI）认知�
 # 每日认知萃取与实现对齐（Daily Cognitive Sync）
 
 帮助用户摆脱“和 Agent 协作了一整天、代码改了不少，下班后自己却一无所获或跟不上代码现状”的困境。
-核心优先级：**硬核知识萃取 + 代码实现对齐（85%+）** > 踩坑根因与未闭环 > 极简协作索引（附录）。
+核心优先级：**硬核知识与洞察萃取 + 代码实现对齐（85%+）** > 踩坑根因与未闭环 > 极简全会话覆盖清单（附录）。
 
 ## 执行前准备
 
@@ -16,41 +16,24 @@ description: 每日跨 Agent CLI（OpenCode / Claude Code / Codex CLI）认知�
 
 ---
 
-## 模式 A：纯采集 + 当前 Agent 深度萃取（无需 OpenAI API Key，推荐）
+## 模式 A：全量无损采集 + 当前 Agent 深度萃取（无需 OpenAI API Key，推荐）
 
-直接利用当前对话 Agent 的上下文推理能力完成萃取，既不需要额外配置 OpenAI API Key，也能结合本地代码仓做真实实现对齐。
+直接利用当前对话 Agent 的推理能力做萃取，既不需要额外配置 OpenAI API Key，又能 **100% 无截断地读完当天每一个会话**，并结合本地代码仓做真实实现对齐。
 
-### Step 1：先扫描概览与建议分片数
+### Step 1：无损导出全部会话文件清单
 ```bash
-daily-sync scan --date <date>
+daily-sync extract --date <date> --sessions-dir /tmp/daily-sync-<date>
 ```
-重点查看：
-- 涉及哪些项目（`Projects`）和会话数
-- 总字符数与 `Suggested extract chunks (~35k chars/chunk): N`
-- 若当天没有记录，向用户说明并结束。
+- `daily-sync` 默认 `maxMessageChars=0`（**全量无损，不截断任何一条提问或长回复**），仅过滤 `AGENTS.md`、`<environment_context>`、`<system-reminder>`、`<oai-mem-citation>`、冗余 `tool_result` 与 `thinking` 噪音。
+- 该命令会输出：
+  - `Manifest` JSON 文件路径
+  - 按时间顺序编号的**每一个会话的独立 `.md` 文件绝对路径**及字符数、来源、项目、主题。
+- 若当天没有任何会话（`0 session(s)`），向用户说明并结束。
 
-### Step 2：防截断完整拉取去噪对话
-`extract` 会自动过滤 `AGENTS.md`、`<environment_context>`、`<system-reminder>`、`<oai-mem-citation>`、冗余 `tool_result` 与 `thinking` 噪音：
-
-- **当 `Suggested extract chunks <= 1` 时**，一次拉取全文：
-  ```bash
-  daily-sync extract --date <date> --stdout
-  ```
-- **当 `Suggested extract chunks > 1` 时**（避免终端 stdout 截断丢掉后半天记录），任选以下一种完整读取：
-  1. **按分片逐段拉取**（最推荐，无临时文件）：
-     ```bash
-     daily-sync extract --date <date> --chunk 1 --stdout
-     daily-sync extract --date <date> --chunk 2 --stdout
-     # ... 直到 N
-     ```
-  2. **按核心项目过滤拉取**（如果用户只关心特定项目）：
-     ```bash
-     daily-sync extract --date <date> --project <projectA,projectB> --stdout
-     ```
-  3. **导出分片目录后逐个用文件读取工具阅读**：
-     ```bash
-     daily-sync extract --date <date> --chunks-dir /tmp/daily-sync-<date>
-     ```
+### Step 2：全会话全覆盖阅读（严禁遗漏）
+严格遵守以下 **全覆盖铁律**：
+1. **逐一读完 Manifest / 列表中的所有会话文件**：使用你的文件读取工具逐个阅读 Step 1 列出的每一个 `.md` 文件（如果单个文件特别长，分段读完，禁止抽样或半途跳过）。
+2. **不放过小会话与非代码洞察**：只要某场对话里沉淀了有价值的信息，**全部必须进正文**——既包括底层原理、框架/SDK 机制、实现对齐、排查根因、工具技巧，也包括非代码类的架构思考、方法论、工作流改进或关键决策。
 
 ### Step 3：定向代码实现交叉对齐（按需，只读）
 不要无脑扫所有只读或无关目录。仅针对对话中**真正发生了代码改动、设计拍板或疑难 Bug 定位的 1~3 个核心仓库**，对其 `Working Dir` 执行只读 Git 检查，核对“聊过的方案”与“仓库实际落地状态”是否一致：
@@ -64,8 +47,8 @@ git -C <cwd> status -s
 
 严格忠于日志与已核查的仓库事实，不要脑补未出现的符号或结论，按以下结构输出并保存到 `~/Documents/AI-Daily-Sync/<YYYY-MM-DD>-cognitive-sync.md`（将 `<date>` 解析为具体 `YYYY-MM-DD` 日期）：
 
-1. **## 一、今日带走的硬核知识（Knowledge Takeaways）**
-   - 提炼可脱离当前具体任务长期复用的底层原理、框架/SDK 真实行为、系统机制、工程模式或排查方法论。
+1. **## 一、今日带走的硬核知识与洞察（Knowledge & Insights）**
+   - 提炼今天所有会话中可长期复用的知识：既包括底层原理、框架/SDK 真实行为、系统机制、工程模式与排查方法论，也包括高价值的非代码思考、工具心得与策略判断。
    - 每条写清：**核心结论** / **底层依据** / **适用边界**。
 2. **## 二、实现对齐与心智模型同步（Implementation Alignment）**
    - 按项目梳理：
@@ -77,10 +60,12 @@ git -C <cwd> status -s
    - 今天推翻了哪些直觉假设？卡壳/返工的 Root Cause 与防再犯准则。
 4. **## 四、未闭环事项与待确认点（Open Loops）**
    - 明天需要继续验证、补测或人工拍板的具体事项。
-5. **## 附录：今日协作索引（简要）**
-   - 极简 Markdown 表格（`来源 | 项目 | 会话主题 | 一句话结果`）。
+5. **## 附录：全会话覆盖清单（100% 对应今日全部会话）**
+   - 必须覆盖 Step 1 返回的**全部 N 个会话**，不得缺行：
+   - 表格列：`序号 | 来源 | 项目 | 会话主题 | 沉淀去向 / 备注`
+   - 实质性会话写明已沉淀至正文哪一节；纯机械操作（如单纯 `git push` / 问候 / 失败空会话）显式标为 `纯机械操作，无增量`。
 
-保存后，在回复中直接呈现核心精华并给出保存路径。
+完成后可按需清理临时目录 `rm -rf /tmp/daily-sync-<date>`，并在回复中直接呈现核心精华与保存路径。
 
 ---
 

@@ -14,7 +14,7 @@
     "saveRaw": false
   },
   "extract": {
-    "maxMessageChars": 3000,
+    "maxMessageChars": 0,
     "maxContextChars": 120000,
     "minUserMessages": 1,
     "includeSubagents": false

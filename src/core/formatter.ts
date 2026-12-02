@@ -44,6 +44,29 @@ export function formatAllSessionsMarkdown(
   return `${title}\n\n${body}\n`;
 }
 
+function sanitizeFileSegment(raw: string, maxLen = 32): string {
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  if (!cleaned) return 'session';
+  return cleaned.slice(0, maxLen).replace(/-+$/g, '') || 'session';
+}
+
+export function buildSessionFileName(
+  index: number,
+  total: number,
+  session: SessionRecord,
+): string {
+  const padWidth = Math.max(2, String(total).length);
+  const seq = String(index + 1).padStart(padWidth, '0');
+  const source = sanitizeFileSegment(session.source, 16);
+  const project = sanitizeFileSegment(session.project ?? 'general', 28);
+  const shortId = sanitizeFileSegment(session.id, 16);
+  return `${seq}-${source}-${project}-${shortId}.md`;
+}
+
 function splitOversizedSession(
   session: SessionRecord,
   maxChunkChars: number,

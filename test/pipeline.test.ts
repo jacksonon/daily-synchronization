@@ -6,7 +6,7 @@ import test from 'node:test';
 import { getDefaultConfig } from '../src/config/defaults.js';
 import { loadConfig, maskConfigSecrets } from '../src/config/loader.js';
 import { collectSessions } from '../src/core/collector.js';
-import { buildTranscriptChunks, parseChunkIndex } from '../src/core/formatter.js';
+import { buildSessionFileName, buildTranscriptChunks, parseChunkIndex } from '../src/core/formatter.js';
 import {
   buildChatCompletionParams,
   buildResponsesParams,
@@ -242,4 +242,11 @@ test('collectSessions filters by project/cwd and parseChunkIndex validates chunk
   assert.equal(parseChunkIndex('2/5'), 2);
   assert.throws(() => parseChunkIndex('0'), />= 1/);
   assert.throws(() => parseChunkIndex('abc'), /Invalid chunk index/);
+
+  assert.equal(getDefaultConfig().extract.maxMessageChars, 0);
+  const overridden = loadConfig({ maxMessageChars: 4000 }, { env: {} });
+  assert.equal(overridden.extract.maxMessageChars, 4000);
+
+  const fileName = buildSessionFileName(0, 12, sessions[0]);
+  assert.equal(fileName, '01-codex-alphasdk-p1.md');
 });
