@@ -1,0 +1,40 @@
+{
+  "llm": {
+    "baseURL": "https://api.openai.com/v1",
+    "apiKey": "",
+    "model": "gpt-5-mini",
+    "apiMode": "chat",
+    "reasoningEffort": "medium",
+    "timeoutMs": 180000,
+    "maxRetries": 2
+  },
+  "output": {
+    "dir": "~/Documents/AI-Daily-Sync",
+    "fileNamePattern": "{date}-cognitive-sync.md",
+    "saveRaw": false
+  },
+  "extract": {
+    "maxMessageChars": 3000,
+    "maxContextChars": 120000,
+    "minUserMessages": 1,
+    "includeSubagents": false
+  },
+  "prompt": {
+    "language": "zh-CN"
+  },
+  "providers": {
+    "opencode": {
+      "enabled": true,
+      "paths": ["~/.local/share/opencode/opencode.db"]
+    },
+    "claude": {
+      "enabled": true,
+      "paths": ["~/.claude/projects"]
+    },
+    "codex": {
+      "enabled": true,
+      "paths": ["~/.codex/sessions", "~/.codex/archived_sessions"]
+    }
+  },
+  "customProviders": []
+}

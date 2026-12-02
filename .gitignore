@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.env
+daily-sync.config.json
+.daily-sync.json
+*.log
+.DS_Store
